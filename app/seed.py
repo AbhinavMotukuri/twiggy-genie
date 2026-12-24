@@ -124,6 +124,8 @@ def seed(reset: bool = False) -> tuple[int, int]:
                 description=str(_first(r, "description", "about", "desc", default="")),
             ))
 
+        db.flush()  # Postgres checks foreign keys: restaurants must exist before their dishes
+
         rest_cuisine = {str(_first(r, "restaurant_id", "id", "rid")): ", ".join(
             str(c) for c in _as_list(_first(r, "cuisines", "cuisine", default=[]))) for r in raw_r}
         spices = [_spice_raw(d) for d in raw_d]
