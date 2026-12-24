@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Twiggy group order</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌿</text></svg>" />
+  <style>
+    .wrap { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+    .dish { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .dish small { color: var(--muted); }
+    @media (max-width: 760px) { .wrap { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><span class="logo">🌿</span> Twiggy <b>Group order</b></div></header>
+  <div class="wrap">
+    <section class="panel">
+      <h3 id="title">Loading…</h3>
+      <p class="muted small" id="subtitle"></p>
+      <input id="name" placeholder="Your name" maxlength="40" />
+      <div id="menu"></div>
+    </section>
+    <aside class="panel">
+      <h3>Group cart</h3>
+      <div id="cart" class="cart"></div>
+      <p class="muted small">Only the host can place the order. Dishes shown are the ones that fit the host's diet and allergies.</p>
+    </aside>
+  </div>
+  <script>
+    const code = location.pathname.split("/").pop();
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const rupees = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`;
+    $("name").value = localStorage.getItem("twiggy_group_name") || "";
+    $("name").oninput = () => localStorage.setItem("twiggy_group_name", $("name").value);
+
+    function renderCart(cart) {
+      $("cart").innerHTML = cart.items.length ? cart.items.map((l) =>
+        `<div class="cart-line"><span>${l.quantity} × ${esc(l.name)}<br><small class="muted">${esc(l.added_by || "host")}</small></span><span>${rupees(l.line_total)}</span></div>`).join("") +
+        `<div class="cart-line cart-total"><span>Total</span><span>${rupees(cart.total)}</span></div>` : '<p class="muted">Empty</p>';
+    }
+    async function load(first) {
+      const res = await fetch(`/api/group/${code}`);
+      const data = await res.json();
+      if (!res.ok) { $("title").textContent = data.message || "Link not valid"; return; }
+      renderCart(data.cart);
+      if (!first) return;
+      $("title").textContent = `${data.owner}'s order from ${data.restaurant.name}`;
+      $("subtitle").textContent = `${data.restaurant.cuisines.join(", ")} · ★ ${data.restaurant.rating}`;
+      $("menu").innerHTML = data.dishes.map((d) => `<div class="dish"><div>${esc(d.name)}<br>
+        <small>${rupees(d.price)} · ${d.diet} · spice ${d.spice_level}/5${d.allergens.length ? " · " + esc(d.allergens.join(", ")) : ""}</small></div>
+        <button data-id="${d.dish_id}">Add</button></div>`).join("");
+    }
+    $("menu").onclick = async (e) => {
+      const id = e.target.dataset.id; if (!id) return;
+      if (!$("name").value.trim()) { $("name").focus(); $("name").placeholder = "Enter your name first"; return; }
+      e.target.disabled = true;
+      const res = await fetch(`/api/group/${code}/items`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dish_id: id, quantity: 1, name: $("name").value }) });
+      const data = await res.json();
+      if (res.ok) renderCart(data.cart); else alert(data.message);
+      e.target.disabled = false;
+    };
+    load(true); setInterval(() => load(false), 4000);
+  </script>
+</body>
+</html>
