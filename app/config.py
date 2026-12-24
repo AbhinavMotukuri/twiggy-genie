@@ -6,7 +6,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _db_url() -> str:
-    url = os.getenv("DATABASE_URL") or  f"sqlite:///{ROOT / 'twiggy.db'}"
+    # `or`: an empty DATABASE_URL= line in .env means "not set" -> local SQLite
+    url = os.getenv("DATABASE_URL") or f"sqlite:///{ROOT / 'twiggy.db'}"
     # Neon / Supabase give "postgres://" or "postgresql://"; SQLAlchemy needs the driver name.
     if url.startswith("postgres://"):
         url = "postgresql+psycopg://" + url[len("postgres://"):]
@@ -24,6 +25,10 @@ DATA_DIR = Path(os.getenv("DATA_DIR") or (ROOT / "data" / "twiggy_genie_v1"))
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "gemini-4-hydrogen")
+# Give up on one LLM call after this many seconds (then retry / fall back) instead of the SDK's 10 minutes.
+LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "40"))
+# "low" = faster replies from thinking models (Gemini, o-series). Empty = provider default.
+LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "low")
 # Used automatically if the main model is busy or rate-limited (503/429).
 LLM_FALLBACK_MODEL = os.getenv("LLM_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 # Rough USD price per 1M tokens, used only for the eval cost estimate.

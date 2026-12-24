@@ -115,7 +115,9 @@ class OpenAICompatLLM:
     """Any OpenAI-compatible chat API with tool calling (Groq, Gemini, OpenRouter, OpenAI)."""
 
     def __init__(self, base_url=None, api_key=None, model=None):
-        self.client = AsyncOpenAI(base_url=base_url or config.LLM_BASE_URL, api_key=api_key or config.LLM_API_KEY)
+        self.client = AsyncOpenAI(base_url=base_url or config.LLM_BASE_URL, api_key=api_key or config.LLM_API_KEY,
+                                  timeout=config.LLM_TIMEOUT_SECONDS, max_retries=0)  # our own retry + fallback below
+        self.reasoning_effort = config.LLM_REASONING_EFFORT or None
         self.model = model or config.LLM_MODEL
 
     async def chat(self, messages, tools):
@@ -127,6 +129,8 @@ class OpenAICompatLLM:
         kwargs = None
         for i, model in enumerate(models):
             kwargs = dict(model=model, messages=messages, tools=tools or None, temperature=0.1)
+            if self.reasoning_effort:
+                kwargs["reasoning_effort"] = self.reasoning_effort
             try:
                 kwargs["_probe"] = await self._open_stream(kwargs)
                 break
@@ -161,7 +165,12 @@ class OpenAICompatLLM:
     async def _open_stream(self, kwargs):
         try:
             return await self.client.chat.completions.create(**kwargs, stream=True, stream_options={"include_usage": True})
-        except BadRequestError:  # a few providers reject stream_options; retry without usage reporting
+        except BadRequestError:
+            # Some providers/models reject stream_options or reasoning_effort: drop them and retry once.
+            # (kwargs is changed in place so the non-streaming fallback uses the same accepted settings.)
+            if kwargs.pop("reasoning_effort", None) is not None:
+                self.reasoning_effort = None
+                return await self._open_stream(kwargs)
             return await self.client.chat.completions.create(**kwargs, stream=True)
 
     async def _consume(self, stream):
