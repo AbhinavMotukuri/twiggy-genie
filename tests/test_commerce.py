@@ -241,3 +241,12 @@ def test_changing_city_moves_the_delivery_location(client):
     client.put("/api/me", json={"city": "Hyderabad"}, headers=auth(t))
     d, _ = first_dish(client, t, q="biryani")
     assert d["eta_minutes"] < 90  # would be hours if we still delivered to Bengaluru
+
+
+def test_empty_search_offers_alternatives(client):
+    """Pune has no biryani at all. The tool must not be a dead end."""
+    t = make_token(client, diet="nonveg", city="Pune")
+    res = client.get("/api/restaurants", params={"q": "biryani"}, headers=auth(t)).json()
+    assert res["restaurants"] == [] and res["note"] and len(res["alternatives"]) >= 1
+    for r in res["alternatives"]:
+        assert r["city"] == "Pune" and r["is_open"]

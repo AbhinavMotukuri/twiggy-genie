@@ -69,7 +69,13 @@ def run_intent(http, base, intent, catalogue) -> dict:
         return events
 
     def reply(events):
-        return "".join(e["text"] for e in events if e["type"] == "token")
+        text = ""
+        for e in events:  # a "discard" event means Genie threw away an unreadable reply and answered again
+            if e["type"] == "discard":
+                text = ""
+            elif e["type"] == "token":
+                text += e["text"]
+        return text
 
     def has(events, kind):
         return [e for e in events if e["type"] == kind]

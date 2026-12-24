@@ -202,6 +202,7 @@ async function send(text) {
         } else if (ev.type === "cart") renderCart(ev.cart);
         else if (ev.type === "preview") { addPreviewCard(ev.preview); bubble = null; trace = null; }
         else if (ev.type === "order") { refreshCart(); refreshOrders(); if (ev.order?.order_id) trackLive(ev.order.order_id); }
+        else if (ev.type === "discard") { if (bubble) { bubble.remove(); bubble = null; } replyText = ""; }
         else if (ev.type === "error") addMsg("error", `Error: ${ev.message}`);
       }
     }

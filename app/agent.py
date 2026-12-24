@@ -244,6 +244,21 @@ def _assistant_tool_call(call: dict, llm) -> dict:
     return out
 
 
+def looks_broken(text: str) -> bool:
+    """True for replies no person could read: empty, or a stray JSON fragment like '}' or ',total_count:65,}}'.
+    Some models emit these after an empty tool result; we catch it in code and ask again."""
+    t = (text or "").strip()
+    if not t:
+        return True
+    words = re.findall(r"[A-Za-z\u0900-\u097F]{2,}", t)
+    return t[0] in "{}[],:" or len(words) < 2
+
+
+_RETRY_NOTE = {"role": "user", "content": "(Genie system note: your last reply was not readable. Reply to my previous "
+                                          "message in plain, friendly sentences. If nothing matched, say so and offer "
+                                          "2-3 options from the search results, then ask which I want.)"}
+
+
 def _tool_result_payload(result) -> tuple[bool, object]:
     if getattr(result, "structuredContent", None):
         return result.isError, result.structuredContent
@@ -341,15 +356,23 @@ class Genie:
                     tools = [{"type": "function", "function": {"name": t.name, "description": t.description or "",
                                                                "parameters": _clean_schema(t.inputSchema)}}
                              for t in listed.tools]
+                    retry_note, retried = [], False
                     for _step in range(MAX_STEPS):
                         content, tool_calls = "", []
-                        async for ev in self.llm.chat([{"role": "system", "content": system}] + _trim(history), tools):
+                        async for ev in self.llm.chat([{"role": "system", "content": system}] + _trim(history)
+                                                      + retry_note, tools):
                             if ev[0] == "token":
                                 yield {"type": "token", "text": ev[1]}
                             else:
                                 _, content, tool_calls, usage = ev
                                 stats["prompt_tokens"] += usage.get("prompt_tokens", 0)
                                 stats["completion_tokens"] += usage.get("completion_tokens", 0)
+                        if not tool_calls and looks_broken(content) and not retried:
+                            # Unreadable reply: drop it (and tell the UI to remove it), ask once more. Not saved to history.
+                            retried, retry_note = True, [_RETRY_NOTE]
+                            yield {"type": "discard"}
+                            continue
+                        retry_note = []
                         msg = {"role": "assistant", "content": content or None}
                         if tool_calls:
                             msg["tool_calls"] = [_assistant_tool_call(c, self.llm) for c in tool_calls]

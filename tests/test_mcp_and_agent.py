@@ -206,3 +206,43 @@ def test_llm_falls_back_when_model_is_busy(monkeypatch):
         return [ev async for ev in llm.chat([{"role": "user", "content": "hi"}], [])]
     events = asyncio.run(go())
     assert events[-1][1] == "hi" and used[-1] == "backup-model" and used.count("main-model") == 2
+
+
+def test_gemini_thought_signature_is_sent_back():
+    from app.agent import OpenAICompatLLM, _assistant_tool_call
+    llm = OpenAICompatLLM(base_url="https://generativelanguage.googleapis.com/v1beta/openai/", api_key="k", model="m")
+    sig = {"google": {"thought_signature": "abc"}}
+    out = _assistant_tool_call({"id": "1", "name": "view_cart", "arguments": "{}", "extra_content": sig}, llm)
+    assert out["extra_content"] == sig and out["function"]["name"] == "view_cart"
+    # none given by Gemini -> documented placeholder; other providers -> nothing extra
+    assert _assistant_tool_call({"id": "1", "name": "x", "arguments": "{}"}, llm)["extra_content"]
+    other = OpenAICompatLLM(base_url="https://api.groq.com/openai/v1", api_key="k", model="m")
+    assert "extra_content" not in _assistant_tool_call({"id": "1", "name": "x", "arguments": "{}"}, other)
+
+
+def test_looks_broken():
+    from app.agent import looks_broken
+    for t in ["}", "]}", ",total_count:65,}}", "", "   "]:
+        assert looks_broken(t), t
+    for t in ["Sorry, no biryani in Pune. Want a paneer tikka instead?", "Haan, ho gaya!"]:
+        assert not looks_broken(t), t
+
+
+def test_genie_retries_an_unreadable_reply(client, live_server):
+    """Eval #15/#29: the model replied '}' after an empty search. Genie must throw it away and ask again."""
+    calls = {"n": 0}
+
+    class BrokenOnceLLM:
+        async def chat(self, messages, tools):
+            calls["n"] += 1
+            text = "}" if calls["n"] == 1 else "No biryani nearby. Shall I suggest a curry instead?"
+            yield ("token", text)
+            yield ("final", text, [], {})
+
+    token = make_token(client, city="Pune")
+    genie = Genie(llm=BrokenOnceLLM(), mcp_url=f"{live_server}/mcp")
+    ev = _run(genie, token, _user(token), None, "chicken biryani for two")
+    kinds = [e["type"] for e in ev]
+    assert "discard" in kinds and calls["n"] == 2
+    final = "".join(e["text"] for e in ev[kinds.index("discard"):] if e["type"] == "token")
+    assert final.startswith("No biryani")

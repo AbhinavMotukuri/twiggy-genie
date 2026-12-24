@@ -60,6 +60,9 @@ class SearchResult(BaseModel):
     profile_rules_applied: dict = Field(description="Diet and allergen rules always enforced for this user")
     hidden_unsafe_dishes: int = Field(description="Matching dishes hidden because they break the user's diet or allergens")
     restaurants: list[RestaurantResult]
+    note: str | None = Field(None, description="Present when nothing matched: what to do next")
+    alternatives: list[RestaurantResult] = Field([], description="When nothing matched the words: the best open options "
+                                                                 "that still fit every other filter and the user's profile")
 
 
 class UnavailableDish(BaseModel):

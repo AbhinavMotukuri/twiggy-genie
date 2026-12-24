@@ -173,9 +173,19 @@ def search_restaurants(db: Session, user: User, query: str | None = None, city: 
     filters = {k: v for k, v in dict(query=query, cuisine=cuisine, veg_only=veg_only or None, max_price=max_price,
                                      min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice,
                                      max_spice=max_spice).items() if v is not None}
-    return SearchResult(city=city, applied_filters=filters,
-                        profile_rules_applied={"diet": user.diet, "allergens": user.allergens},
-                        hidden_unsafe_dishes=hidden, restaurants=[r for _, r in results[:max(1, min(limit, 20))]])
+    out = SearchResult(city=city, applied_filters=filters,
+                       profile_rules_applied={"diet": user.diet, "allergens": user.allergens},
+                       hidden_unsafe_dishes=hidden, restaurants=[r for _, r in results[:max(1, min(limit, 20))]])
+    if not out.restaurants and tokens:
+        # Nothing matched the words (e.g. no biryani in Pune). Give the client something to offer instead of a dead end.
+        alt = search_restaurants(db, user, None, city, cuisine, veg_only, max_price, min_rating, max_eta_minutes,
+                                 min_spice, max_spice, include_closed, 3)
+        out.alternatives = alt.restaurants
+        out.note = (f"No safe, open dishes matching '{query}' in {city}. Tell the user in one sentence, then offer 2-3 "
+                    "concrete options from `alternatives` (or search again with broader words) and ask which they want."
+                    if alt.restaurants else
+                    f"Nothing matches '{query}' with these filters in {city}. Tell the user and suggest relaxing a filter.")
+    return out
 
 
 def get_menu(db: Session, user: User, restaurant_id: str) -> MenuResult:
