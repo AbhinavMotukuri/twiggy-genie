@@ -19,6 +19,15 @@ through the same tools and the same server-side guardrails.
 
 ---
 
+## Test logins
+
+| What | How |
+|---|---|
+| **Demo account** (web app) | Email `demo@twiggy-genie.app` · password `PUT-DEMO-PASSWORD-HERE` · Bengaluru, vegetarian, allergic to peanut, budget ₹500 |
+| **Any profile you want** | Sign up at the live link: every new account is a fresh user with its own cart and orders |
+| **MCP / automated tests** | `POST /api/eval/token` (below) creates a fresh user with the profile you send and returns its bearer token |
+| **Token for Claude Desktop / Cursor** | Log in to the web app → **Profile** → copy the MCP token shown at the bottom |
+
 ## Get a test token (for the automated tests)
 
 ```bash
@@ -87,7 +96,10 @@ Quick check from a terminal: `python scripts/mcp_smoke.py https://twiggy-genie-2
 
 All tools have typed input and output schemas (Pydantic → JSON Schema).
 
-## Requirements map
+## Feature status
+
+Everything below is implemented and working on the live link (checked with the evals and by hand).
+
 
 | | Requirement | How |
 |---|---|---|
@@ -204,6 +216,30 @@ the reply.
 
 Earlier fixes found the same way: a 10-minute SDK timeout (now 40 s + retry + fallback model), and the eval itself now
 plays a cooperative user (answers "yes, go with your best suggestion" when Genie offers an alternative).
+
+## AI usage log
+
+The brief allows any AI tool; this is how I used them, honestly.
+
+| Tool | Used for |
+|---|---|
+| **Claude (Anthropic)** | Generated most of the code, tests and docs from the problem statement and dataset; helped debug every problem below |
+| **Gemini (`gemini-4-hydrogen`)** | Runtime LLM behind Genie (via the OpenAI-compatible API), with `gemini-3.5-flash-lite` as automatic fallback |
+
+What I did myself: set up the environment, ran and tested everything locally, created the GitHub repo, Neon database and
+Render deployment, tested the live app and MCP server (smoke test, MCP Inspector), ran the evals, read each failure and
+worked through the fixes, then reviewed the code file by file.
+
+Problems found while testing and how they were fixed (all with Claude):
+
+| When | Problem I hit | Fix |
+|---|---|---|
+| 22 Dec | Empty `DATABASE_URL=` in `.env` crashed startup | Treat empty as "use SQLite" (`config.py`) |
+| 22 Dec | Gemini returned 400 on the second LLM call | Send back Gemini's "thought signature" with each tool call (`agent.py`) |
+| 22 Dec | `gemini-2.5-flash` closed to new users; one model returned "high demand" | Switched to `gemini-4-hydrogen` + automatic fallback model |
+| 24 Dec | First Render deploy failed: Postgres foreign-key error while seeding | Insert restaurants before dishes (`seed.py`); verified on a real Postgres |
+| 24 Dec | Eval timeouts (SDK waits up to 10 min) | 40 s LLM timeout, retry, then fallback model |
+| 25 Dec | Eval #5/#15/#29: model replied with stray JSON | Alternatives on empty search + retry unreadable replies (see Eval results) |
 
 ## Run locally
 
