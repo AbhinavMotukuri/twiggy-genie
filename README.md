@@ -23,7 +23,6 @@ through the same tools and the same server-side guardrails.
 
 | What | How |
 |---|---|
-| **Demo account** (web app) | Email `demo@twiggy-genie.app` · password `12345678` · Bengaluru, vegetarian, allergic to peanut, budget ₹500 |
 | **Any profile you want** | Sign up at the live link: every new account is a fresh user with its own cart and orders |
 | **MCP / automated tests** | `POST /api/eval/token` (below) creates a fresh user with the profile you send and returns its bearer token |
 | **Token for Claude Desktop / Cursor** | Log in to the web app → **Profile** → copy the MCP token shown at the bottom |
